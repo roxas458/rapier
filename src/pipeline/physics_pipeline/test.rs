@@ -802,3 +802,28 @@ fn attached_joint_removal_preserves_unrelated_joint() {
     assert_eq!(world.physics_pipeline.joint_constraint_indices.len(), 1);
     world.step();
 }
+
+#[test]
+fn attached_joint_removal_wakes_sleeping_body() {
+    use crate::pipeline::PhysicsWorld;
+    use crate::prelude::FixedJointBuilder;
+
+    let mut world = PhysicsWorld::new();
+    world.gravity = Vector::ZERO;
+    let anchor = world.insert_body(RigidBodyBuilder::fixed());
+    let (body, _) = world.insert(
+        RigidBodyBuilder::dynamic().sleeping(true),
+        ColliderBuilder::ball(0.1),
+    );
+    let joint = world.impulse_joints.insert(anchor, body, FixedJointBuilder::new(), false);
+    world.step();
+    assert!(world.bodies[body].is_sleeping());
+    assert_eq!(
+        world.impulse_joints.remove_joints_attached_to_rigid_body(anchor),
+        vec![joint]
+    );
+    world.step();
+    assert!(!world.bodies[body].is_sleeping());
+    assert!(world.impulse_joints.is_empty());
+    assert!(world.physics_pipeline.joint_constraint_indices.is_empty());
+}
