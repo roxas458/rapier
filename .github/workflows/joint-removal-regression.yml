@@ -1,0 +1,28 @@
+name: Joint removal regression
+on:
+  push:
+    branches: [fix/joint-removal-assembly-epoch]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [rapier2d, rapier3d]
+        profile: [dev, release]
+        mode: [serial, parallel]
+    env:
+      RAYON_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run regression tests
+        shell: bash
+        run: |
+          args=()
+          if [[ "${{ matrix.mode }}" == parallel ]]; then args+=(--features parallel); fi
+          cargo test -p "${{ matrix.crate }}" --profile "${{ matrix.profile }}" "${args[@]}" --lib attached_joint_removal
