@@ -45,6 +45,7 @@ fn moving_body_with_disabled_collider_and_reenabling_it() {
 
     let fixed = world.colliders.insert(
         ColliderBuilder::cuboid(1.0, 1.0, 1.0)
+            .active_collision_types(ActiveCollisionTypes::all())
             .translation(Vector::new(0.0, 0.0, 0.0)),
     );
 
@@ -53,7 +54,7 @@ fn moving_body_with_disabled_collider_and_reenabling_it() {
             .translation(Vector::new(0.0, 5.0, 0.0)),
     );
     let collider = world.colliders.insert_with_parent(
-        ColliderBuilder::ball(0.5),
+        ColliderBuilder::ball(0.5).active_collision_types(ActiveCollisionTypes::all()),
         body,
         &mut world.bodies,
     );
