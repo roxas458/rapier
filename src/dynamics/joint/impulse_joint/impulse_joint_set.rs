@@ -727,3 +727,49 @@ impl ImpulseJointSet {
         deleted
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dynamics::{FixedJointBuilder, RigidBodyBuilder};
+
+    #[test]
+    fn bulk_joint_removal_invalidates_solver_cache() {
+        let mut bodies = RigidBodySet::new();
+        let a = bodies.insert(RigidBodyBuilder::dynamic());
+        let b = bodies.insert(RigidBodyBuilder::dynamic());
+        let mut joints = ImpulseJointSet::new();
+        let joint = joints.insert(a, b, FixedJointBuilder::new(), true);
+        let islands = IslandManager::new();
+        let mut selected = Vec::new();
+        joints.select_active_interactions(&islands, &bodies, &mut selected);
+        assert!(joints.selection_epochs.is_some());
+        let epoch = joints.assembly_epoch;
+
+        assert_eq!(joints.remove_joints_attached_to_rigid_body(a), vec![joint]);
+        assert_ne!(joints.assembly_epoch, epoch);
+        assert!(joints.selection_epochs.is_none());
+        assert!(joints.is_empty());
+        assert!(!joints.contains(joint));
+    }
+
+    #[test]
+    fn bulk_joint_removal_preserves_unrelated_joint() {
+        let mut bodies = RigidBodySet::new();
+        let a = bodies.insert(RigidBodyBuilder::dynamic());
+        let b = bodies.insert(RigidBodyBuilder::dynamic());
+        let c = bodies.insert(RigidBodyBuilder::dynamic());
+        let mut joints = ImpulseJointSet::new();
+        let ab = joints.insert(a, b, FixedJointBuilder::new(), true);
+        let ac = joints.insert(a, c, FixedJointBuilder::new(), true);
+        let bc = joints.insert(b, c, FixedJointBuilder::new(), true);
+        let removed = joints.remove_joints_attached_to_rigid_body(a);
+        assert_eq!(removed.len(), 2);
+        assert!(removed.contains(&ab));
+        assert!(removed.contains(&ac));
+        assert_eq!(joints.len(), 1);
+        assert!(joints.contains(bc));
+        assert!(joints.get(bc).is_some());
+        assert!(joints.remove_joints_attached_to_rigid_body(a).is_empty());
+    }
+}
