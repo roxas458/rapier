@@ -738,3 +738,67 @@ fn contact_force_events_follow_runtime_active_events_flips() {
     }
     assert_eq!(events.0.load(Ordering::Relaxed), after_enable);
 }
+
+#[test]
+fn attached_joint_removal_invalidates_solver_cache() {
+    use crate::pipeline::PhysicsWorld;
+    use crate::prelude::FixedJointBuilder;
+
+    for count in [1, 3] {
+        let mut world = PhysicsWorld::new();
+        world.gravity = Vector::ZERO;
+        let anchor = world.insert_body(RigidBodyBuilder::fixed());
+        let mut handles = Vec::new();
+        for i in 0..count {
+            let (body, _) = world.insert(
+                RigidBodyBuilder::dynamic()
+                    .translation(Vector::X * (i as crate::math::Real + 1.0))
+                    .can_sleep(false),
+                ColliderBuilder::ball(0.1),
+            );
+            handles.push(world.impulse_joints.insert(
+                anchor, body, FixedJointBuilder::new(), true,
+            ));
+        }
+        world.step();
+        world.step();
+        assert_eq!(world.physics_pipeline.joint_constraint_indices.len(), count);
+        let epoch = world.impulse_joints.assembly_epoch;
+        let removed = world.impulse_joints.remove_joints_attached_to_rigid_body(anchor);
+        assert_eq!(removed.len(), count);
+        assert!(handles.iter().all(|h| removed.contains(h)));
+        assert!(world.impulse_joints.is_empty());
+        assert_ne!(world.impulse_joints.assembly_epoch, epoch);
+        world.step();
+        assert!(world.physics_pipeline.joint_constraint_indices.is_empty());
+        world.step();
+    }
+}
+
+#[test]
+fn attached_joint_removal_preserves_unrelated_joint() {
+    use crate::pipeline::PhysicsWorld;
+    use crate::prelude::FixedJointBuilder;
+
+    let mut world = PhysicsWorld::new();
+    world.gravity = Vector::ZERO;
+    let a = world.insert_body(RigidBodyBuilder::fixed());
+    let b = world.insert_body(RigidBodyBuilder::fixed());
+    let (c, _) = world.insert(
+        RigidBodyBuilder::dynamic().can_sleep(false),
+        ColliderBuilder::ball(0.1),
+    );
+    let (d, _) = world.insert(
+        RigidBodyBuilder::dynamic().translation(Vector::X * 4.0).can_sleep(false),
+        ColliderBuilder::ball(0.1),
+    );
+    let removed = world.impulse_joints.insert(a, c, FixedJointBuilder::new(), true);
+    let retained = world.impulse_joints.insert(b, d, FixedJointBuilder::new(), true);
+    world.step();
+    assert_eq!(world.impulse_joints.remove_joints_attached_to_rigid_body(a), vec![removed]);
+    world.step();
+    assert!(!world.impulse_joints.contains(removed));
+    assert!(world.impulse_joints.contains(retained));
+    assert_eq!(world.physics_pipeline.joint_constraint_indices.len(), 1);
+    world.step();
+}
