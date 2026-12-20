@@ -52,8 +52,14 @@ impl BroadPhaseBvh {
 
         // Removals must be handled first, in case another collider in
         // `modified_colliders` shares the same index.
+        let mut removed_leaf = false;
         for handle in removed_colliders {
-            self.tree.remove(handle.into_raw_parts().0);
+            let leaf_index = handle.into_raw_parts().0;
+            // Repeated removal notifications may refer to an already absent leaf.
+            if self.tree.leaf_node(leaf_index).is_some() {
+                self.tree.remove(leaf_index);
+                removed_leaf = true;
+            }
         }
 
         let first_pass = self.tree.is_empty();
@@ -269,7 +275,7 @@ impl BroadPhaseBvh {
         // The optimizer is quality-only: defer it (plus its flag-preserving refit) to overlap the narrow
         // phase and solver; inline only when a full refit is needed anyway. Insertions need
         // NO full refit (`Bvh` maintains ancestor AABBs/counts; `refit_partial` resolves their flags — vital for huge mostly-static scenes); removals do (flag raw-merge into ancestors + orphaned wide nodes).
-        let must_full_refit = first_pass || !removed_colliders.is_empty() || forced_reinsertion;
+        let must_full_refit = first_pass || removed_leaf || forced_reinsertion;
         let defer_optimize = run_optimizer && !must_full_refit;
 
         if run_optimizer {
